@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ferro-Alloy Addition Calculator</title>
+<meta name="claude:search" content="A melt-shop calculator that works out how many kilograms of each ferro-alloy (ferrosilicon, ferromanganese, ferrochrome, ferromolybdenum and more) to add to a furnace melt to reach a target steel composition, or what composition results from chosen additions. Users edit alloy compositions, recoveries, melt mass and chemistry, then see the final melt mass, element balance and a charge sheet. Industrial furnace look with a molten-orange accent and a crucible drawing; also known as a ladle addition or charge calculation tool.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a precise melt-shop tool — calm, exact, plant-floor practical
+   IDEA: a furnace charge sheet: alloys in, kilograms out, chemistry checked
+   PICTURE: a live crucible with each ferro-alloy dropping in, beside the big result
+   COLOUR and TYPE: white ground, molten orange #c2410c field, warm steel greys; Barlow Condensed + Barlow
+   LAYOUT: modest header strip, step 1 full width, steps 2–3 beside live results, then library and method */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#15110f);--ink:light-dark(#1c1917,#f4eee8);--mut:light-dark(#57534e,#b5aca4);--heat:light-dark(#c2410c,#f97316);--heat2:light-dark(#fff1e8,#2a1a12);--pan:light-dark(#f6f5f4,#1f1916);--line:light-dark(#e2dedb,#3a302a);--ok:light-dark(#15803d,#4ade80);--warn:light-dark(#b45309,#fbbf24);--bad:light-dark(#b91c1c,#f87171)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;text-wrap:balance;margin:0}
+h2{font-size:clamp(26px,3vw,34px)}h3{font-size:21px}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+input,select,button{font:inherit;font-size:16px;color:inherit}
+input,select{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-height:44px}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--heat);outline-offset:1px}
+button{cursor:pointer;min-height:44px;border-radius:6px;border:1px solid var(--line);background:var(--pan);padding:8px 14px;font-weight:600}
+.pri{background:var(--heat);border-color:var(--heat);color:#fff}
+.scroll{overflow-x:auto}.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.note{font-size:13px;color:var(--mut)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.top{background:var(--heat);color:#fff}
+.top .wrap{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:end}
+.top h1{font-size:clamp(34px,4.6vw,52px)}
+.top p{margin:12px 0 0;max-width:62ch;opacity:.95}
+.facts{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.facts li{border-top:1px solid rgba(255,255,255,.35);padding-top:8px;font-size:15px}
+.facts b{display:block;font-family:"Barlow Condensed";font-size:19px}
+@media(max-width:800px){.top .wrap{grid-template-columns:1fr}}
+</style>
+<header class="band top">
+ <div class="wrap">
+  <div>
+   <h1>Ferro-alloy addition calculator</h1>
+   <p><b>Ferro-alloys</b> are master alloys of iron with a high share of one or more other elements, such as silicon, manganese, chromium, molybdenum or vanadium. Melt shops add them to liquid steel or cast iron to bring its chemistry to a target grade, and some (FeSi, FeMn, FeTi) also remove oxygen. This tool works out how many kilograms of each to add, and what the melt will weigh afterwards.</p>
+  </div>
+  <ul class="facts">
+   <li><b>Why not pure elements?</b>Ferro-alloys are cheaper to make, melt at lower temperatures and are denser than pure Si or Ti, so they sink and dissolve instead of floating in the slag.</li>
+   <li><b>Recovery (yield)</b>Not all of an added element ends up in the metal. Some oxidises into slag or fume, so each element has a recovery %.</li>
+  </ul>
+ </div>
+</header>
+
+<style>
+.step{display:flex;gap:12px;align-items:baseline;margin-bottom:6px}
+.step i{font-style:normal;flex:none;width:34px;height:34px;border-radius:50%;background:var(--heat);color:#fff;display:grid;place-items:center;font-family:"Barlow Condensed";font-size:19px}
+.lead{color:var(--mut);margin:0 0 16px;max-width:75ch}
+table{border-collapse:collapse;width:100%}
+th,td{padding:6px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font-size:13px;color:var(--mut);font-weight:600}
+.lib input{width:66px;padding:6px;text-align:right}
+.lib input.nm{width:170px;text-align:left}
+.lib td.fe{color:var(--mut)}
+.lib tfoot td{background:var(--heat2);border-bottom:0}
+.lib tr.hi td{background:var(--pan)}
+.x{min-height:36px;padding:4px 10px;font-weight:500}
+.bar{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+</style>
+<main>
+<section class="band" id="s1">
+ <div class="wrap">
+  <div class="step"><i>1</i><h2>Define the ferro-alloys</h2></div>
+  <p class="lead">Typical compositions in weight %, with iron as the balance. Change any value to match your supplier's certificate, or add your own alloy. The orange row sets how much of each element is recovered into the melt.</p>
+  <div class="scroll"><table class="lib" id="libT"></table></div>
+  <div class="bar"><button id="addA">+ Add custom alloy</button><button id="resetA">Reset to typical values</button></div>
+  <p class="note">Typical analyses and recoveries vary by supplier, furnace type and practice (induction vs arc, slag condition, when you add). Use your own plant data where you have it.</p>
+ </div>
+</section>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
+@media(max-width:960px){.two{grid-template-columns:1fr}}
+.boxp{background:var(--pan);border-radius:10px;padding:clamp(16px,2vw,24px);margin-bottom:22px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:14px}
+label{display:grid;gap:4px;font-size:14px;color:var(--mut);font-weight:500}
+.grid6{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+@media(max-width:560px){.grid6{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.grid6 input{width:100%;text-align:right}
+.tabs{display:flex;gap:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:14px;width:fit-content;max-width:100%}
+.tabs button{border:0;border-radius:0;background:transparent;font-weight:600}
+.tabs button[aria-selected=true]{background:var(--heat);color:#fff}
+.tg input{width:90px;text-align:right}.tg select{width:100%;max-width:220px}
+.ini{color:var(--mut)}
+</style>
+<section class="band" id="s2" style="padding-top:0">
+ <div class="wrap two">
+  <div>
+   <div class="boxp">
+    <div class="step"><i>2</i><h2>The melt in the furnace</h2></div>
+    <p class="lead">How much metal is in the furnace now, and its analysis from the latest sample.</p>
+    <div class="row">
+     <label>Melt mass (kg)<input id="mass" type="number" min="0" step="any" inputmode="decimal"></label>
+     <label>Load a typical charge<select id="meltP"><option value="">Choose…</option></select></label>
+    </div>
+    <div class="grid6" id="meltG"></div>
+   </div>
+   <div class="boxp">
+    <div class="step"><i>3</i><h2>What to calculate</h2></div>
+    <div class="tabs" role="tablist">
+     <button role="tab" id="tFind" aria-selected="true">Find additions from a target</button>
+     <button role="tab" id="tChk" aria-selected="false">Check my own additions</button>
+    </div>
+    <div id="pFind">
+     <p class="lead">Enter the target analysis and pick which ferro-alloy adjusts each element. Leave a target blank to let that element follow.</p>
+     <div class="row"><label>Load a target grade<select id="gradeP"><option value="">Choose…</option></select></label></div>
+     <div class="scroll"><table class="tg stack" id="tgT"></table></div>
+    </div>
+    <div id="pChk" hidden>
+     <p class="lead">Type the mass of each ferro-alloy you plan to add. The result shows the final chemistry and melt mass.</p>
+     <div class="scroll"><table class="tg stack" id="manT"></table></div>
+    </div>
+   </div>
+  </div>
+
+<style>
+.res{position:sticky;top:16px}
+@media(max-width:960px){.res{position:static}}
+.big{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
+.big div{background:var(--heat2);border-radius:10px;padding:14px 16px}
+.big b{display:block;font-family:"Barlow Condensed";font-size:clamp(34px,4.4vw,48px);line-height:1;color:var(--heat);white-space:nowrap}
+.big span{font-size:14px;color:var(--mut)}
+.fig{position:relative;min-height:230px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.adds{display:grid;gap:8px;margin:6px 0 16px}
+.ad{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:8px 10px;align-items:center}
+.ad i{width:14px;height:14px;border-radius:3px}
+.ad .tr{grid-column:2/4;height:8px;background:var(--pan);border-radius:4px;overflow:hidden}
+.ad .tr span{display:block;height:100%;border-radius:4px}
+.chip{display:inline-block;padding:2px 8px;border-radius:99px;font-size:13px;font-weight:600;white-space:nowrap}
+.ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}
+.hi2{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}
+.lo{color:var(--warn);background:color-mix(in srgb,var(--warn) 16%,transparent)}
+.warn{border:1px solid var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent);border-radius:8px;padding:10px 14px;margin:10px 0;font-size:15px}
+.warn:empty{display:none}.warn p{margin:4px 0}
+details{margin-top:14px}summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+</style>
+  <aside class="res" aria-live="polite">
+   <h2>Result</h2>
+   <div class="big">
+    <div><b id="rAdd">0 kg</b><span>ferro-alloy to add</span></div>
+    <div><b id="rFin">0 kg</b><span>final melt mass</span></div>
+   </div>
+   <div class="fig" id="fig"><svg id="cru" role="img" aria-label="Crucible with ferro-alloy additions"></svg></div>
+   <div id="warn" class="warn"></div>
+   <h3 style="margin-top:12px">Additions</h3>
+   <div class="adds" id="adds"></div>
+   <h3>Final composition</h3>
+   <div class="scroll"><table id="compT"></table></div>
+   <details><summary>Show the element balance (step-by-step working)</summary><div class="scroll"><table id="balT"></table></div><p class="note" id="balN"></p></details>
+   <div class="bar"><button class="pri" id="copy">Copy charge sheet</button><span class="note" id="copied" style="align-self:center"></span></div>
+  </aside>
+ </div>
+</section>
+
+<style>
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin-top:18px}
+.card{border:1px solid var(--line);border-radius:10px;padding:16px}
+.card h3{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.card h3 small{font-family:Barlow;font-size:13px;color:var(--heat);font-weight:600;white-space:nowrap}
+.card p{margin:6px 0 0;font-size:15px}.card .cmp{color:var(--mut);font-size:14px}
+</style>
+<section class="band" style="background:var(--pan)">
+ <div class="wrap">
+  <h2>The ferro-alloys in this tool</h2>
+  <p class="lead" style="margin-top:8px">Each one carries a main element into the melt. Most bring small amounts of carbon, silicon or aluminium too, and the calculator counts these side contributions. "HC", "MC" and "LC" mean high, medium and low carbon: choose LC grades when the steel's carbon limit is tight.</p>
+  <div class="cards" id="cards"></div>
+ </div>
+</section>
+
+<style>
+.meth{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px)}
+@media(max-width:860px){.meth{grid-template-columns:1fr}}
+.eq{font-family:"Barlow Condensed";font-size:clamp(22px,2.6vw,28px);background:var(--heat2);border-radius:8px;padding:14px 16px;margin:12px 0;overflow-x:auto;white-space:nowrap}
+.meth ol,.meth ul{padding-left:20px}.meth li{margin:6px 0}
+</style>
+<section class="band">
+ <div class="wrap meth">
+  <div>
+   <h2>How the calculation works</h2>
+   <p>For one element and one alloy, a mass balance gives the classic addition formula:</p>
+   <div class="eq">W = M₀ (T − C₀) / (a·R − T)</div>
+   <ul>
+    <li><b>W</b>: mass of ferro-alloy to add (kg)</li>
+    <li><b>M₀</b>: melt mass now (kg)</li>
+    <li><b>C₀</b>, <b>T</b>: present and target content (as fractions, so 0.85% = 0.0085)</li>
+    <li><b>a</b>: element content of the alloy (fraction); <b>R</b>: recovery (fraction)</li>
+   </ul>
+   <p>The "− T" in the bottom line accounts for the alloy's own mass diluting the melt. Without it you'd under-add.</p>
+   <h3 style="margin-top:18px">Worked example</h3>
+   <p>1000 kg of steel at 0.30% Mn, target 0.85% Mn, using HC FeMn (76% Mn) with 95% recovery:</p>
+   <div class="eq">W = 1000 (0.0085 − 0.0030) / (0.76 × 0.95 − 0.0085) ≈ 7.7 kg</div>
+  </div>
+  <div>
+   <h3>Several elements at once</h3>
+   <p>Real alloys bring more than one element: HC FeMn adds about 7% carbon, and SiMn adds both silicon and manganese. So the tool writes one balance for each controlled element <i>e</i> and solves them together as a linear system:</p>
+   <div class="eq">M₀·C₀ₑ + Σ Wⱼ·aⱼₑ·Rₑ = Tₑ · (M₀ + Σ Wⱼ·yⱼ)</div>
+   <p>Here <b>yⱼ</b> is the share of alloy <i>j</i> that actually stays in the melt: the recovered part of every element plus all of its iron. The final melt mass is <b>M₀ + Σ Wⱼ·yⱼ</b>, because what is not recovered leaves as slag or fume.</p>
+   <h3 style="margin-top:18px">Assumptions and good practice</h3>
+   <ul>
+    <li>The melt is well mixed and the additions dissolve completely.</li>
+    <li>Iron in the alloy is recovered 100%. Elements in the melt don't oxidise further while you add.</li>
+    <li>Additions can only raise an element. If the melt is already above target, dilute with low-alloy scrap or pure iron instead.</li>
+    <li>Add deoxidisers (FeSi, FeMn, Al) before easily oxidised elements such as Ti, B and V to improve their recovery.</li>
+    <li>Always take a sample after additions and trim if needed. This is a calculation, not a guarantee.</li>
+   </ul>
+  </div>
+ </div>
+</section>
+</main>
+
+<script>
+{
+const EL=['C','Si','Mn','Cr','Ni','Mo','V','Ti','Nb','W','B','Al'];
+const NM={C:'Carbon',Si:'Silicon',Mn:'Manganese',Cr:'Chromium',Ni:'Nickel',Mo:'Molybdenum',V:'Vanadium',Ti:'Titanium',Nb:'Niobium',W:'Tungsten',B:'Boron',Al:'Aluminium'};
+const REC0={C:90,Si:90,Mn:95,Cr:95,Ni:100,Mo:98,V:90,Ti:60,Nb:90,W:95,B:60,Al:50};
+const LIB=[
+ {id:'fesi75',code:'FeSi75',name:'Ferrosilicon 75',c:{Si:75,Al:1,C:0.1},use:'The main silicon source and a strong deoxidiser. Also used for inoculation in cast iron.'},
+ {id:'fesi45',code:'FeSi45',name:'Ferrosilicon 45',c:{Si:45,Al:1,C:0.2},use:'Lower-silicon grade. Denser, so it sinks well in iron foundry use.'},
+ {id:'hcfemn',code:'HC FeMn',name:'High-carbon ferromanganese',c:{Mn:76,C:7,Si:1},use:'Cheapest manganese source for carbon steels where the extra carbon is acceptable.'},
+ {id:'mcfemn',code:'MC FeMn',name:'Medium-carbon ferromanganese',c:{Mn:80,C:1.5,Si:1},use:'Manganese for steels with moderate carbon limits.'},
+ {id:'lcfemn',code:'LC FeMn',name:'Low-carbon ferromanganese',c:{Mn:82,C:0.4,Si:1},use:'Manganese for low-carbon and stainless steels.'},
+ {id:'simn',code:'SiMn',name:'Silicomanganese',c:{Mn:65,Si:17,C:1.8},use:'Adds Mn and Si together. A good combined deoxidiser for construction steels.'},
+ {id:'hcfecr',code:'HC FeCr',name:'High-carbon ferrochrome',c:{Cr:65,C:7,Si:1.5},use:'Main chromium source. In stainless practice the carbon is removed later (AOD/VOD).'},
+ {id:'lcfecr',code:'LC FeCr',name:'Low-carbon ferrochrome',c:{Cr:70,C:0.05,Si:1},use:'Chromium trimming when carbon must stay very low.'},
+ {id:'femo',code:'FeMo',name:'Ferromolybdenum',c:{Mo:65,C:0.1,Si:1},use:'Molybdenum for Cr-Mo and tool steels, which gives hardenability and creep strength.'},
+ {id:'fev',code:'FeV80',name:'Ferrovanadium 80',c:{V:80,Al:1.5,Si:1.5,C:0.2},use:'Vanadium for microalloyed (HSLA), tool and spring steels.'},
+ {id:'feti',code:'FeTi70',name:'Ferrotitanium 70',c:{Ti:70,Al:3,C:0.2},use:'Titanium to fix nitrogen and carbon. Low recovery, so add after deoxidation.'},
+ {id:'fenb',code:'FeNb65',name:'Ferroniobium 65',c:{Nb:65,Si:2,Al:1,C:0.1},use:'Niobium for grain refinement in pipeline and HSLA steels.'},
+ {id:'few',code:'FeW80',name:'Ferrotungsten 80',c:{W:80,C:0.5},use:'Tungsten for high-speed and hot-work tool steels. Very dense, so stir well.'},
+ {id:'feb',code:'FeB18',name:'Ferroboron 18',c:{B:18,Si:1,C:0.4},use:'Tiny boron additions (10–30 ppm) for hardenability. Protect B with Al and Ti first.'},
+ {id:'feni',code:'FeNi30',name:'Ferronickel 30',c:{Ni:30,C:0.03},use:'Low-cost nickel units for stainless and alloy steels.'},
+ {id:'ni',code:'Ni metal',name:'Nickel (pure)',c:{Ni:99.8},use:'Not a ferro-alloy, but often charged alongside them for nickel.'},
+ {id:'carb',code:'Carburiser',name:'Graphite carburiser',c:{C:98},use:'Not a ferro-alloy. Raises carbon content when the charge is too low in C.'}
+];
+const MELTS={mild:{n:'Mild steel scrap',c:{C:0.10,Si:0.05,Mn:0.30}},med:{n:'Medium-carbon returns',c:{C:0.40,Si:0.20,Mn:0.60}},ss:{n:'Stainless 304 returns',c:{C:0.05,Si:0.40,Mn:1.20,Cr:17.5,Ni:8.2}},fe:{n:'Pure iron / DRI',c:{C:0.02}}};
+const GR={'1045':{n:'AISI 1045 carbon steel',c:{C:0.45,Si:0.25,Mn:0.75}},'4140':{n:'AISI 4140 Cr-Mo steel',c:{C:0.40,Si:0.25,Mn:0.88,Cr:0.95,Mo:0.20}},'4340':{n:'AISI 4340 Ni-Cr-Mo steel',c:{C:0.40,Si:0.25,Mn:0.70,Cr:0.80,Ni:1.83,Mo:0.25}},'304':{n:'AISI 304 stainless',c:{C:0.05,Si:0.50,Mn:1.50,Cr:18.5,Ni:9.0}},hsla:{n:'HSLA microalloyed',c:{C:0.12,Si:0.30,Mn:1.40,V:0.05,Nb:0.03,Ti:0.015}}};
+const COL=['#e8590c','#2f6fdf','#16a34a','#a855f7','#db2777','#0891b2','#ca8a04','#64748b','#dc2626','#4f46e5','#059669','#9333ea'];
+const KEY='ferroCalc.v1';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const n=v=>{const x=parseFloat(v);return isFinite(x)?x:0};
+const f=(x,d)=>Number(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const fresh=()=>LIB.map(a=>({id:a.id,code:a.code,name:a.name,c:{...a.c}}));
+function defaults(){const s={alloys:fresh(),rec:{...REC0},mass:1000,melt:{...MELTS.mild.c},tgt:{...GR['4140'].c},via:{},man:{},mode:'find',seq:1};s.via=autoVia(s);s.via.C='carb';return s}
+function autoVia(s){const v={};for(const e of EL){let best=null,bv=0;for(const a of s.alloys){const x=n(a.c[e]);const main=EL.reduce((m,k)=>n(a.c[k])>n(a.c[m])?k:m,'C');if(main===e&&x>bv){bv=x;best=a.id}}if(best)v[e]=best}return v}
+let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!S.alloys)S=defaults();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const byId=id=>S.alloys.find(a=>a.id===id);
+const yfrac=a=>{let s=0,t=0;for(const e of EL){const v=n(a.c[e]);t+=v;s+=v*n(S.rec[e])/100}return(s+Math.max(0,100-t))/100};
+const hasT=e=>S.tgt[e]!==''&&S.tgt[e]!=null&&isFinite(parseFloat(S.tgt[e]));
+
+function renderLib(){
+ const h='<thead><tr><th>Ferro-alloy</th>'+EL.map(e=>`<th class="num" title="${NM[e]}">${e}</th>`).join('')+'<th class="num">Fe (bal.)</th><th></th></tr></thead>';
+ const b='<tbody>'+S.alloys.map((a,i)=>{const sum=EL.reduce((s,e)=>s+n(a.c[e]),0);const custom=a.id.startsWith('u');
+  return `<tr class="${i%2?'':'hi'}"><td>${custom?`<input class="nm" data-k="an:${i}" value="${esc(a.code)}" aria-label="Alloy name">`:`<b>${esc(a.code)}</b><div class="note">${esc(a.name)}</div>`}</td>`+
+  EL.map(e=>`<td><input type="number" min="0" max="100" step="any" data-k="a:${i}:${e}" value="${a.c[e]??''}" aria-label="${esc(a.code)} ${NM[e]} %"></td>`).join('')+
+  `<td class="num fe" id="fe${i}">${f(Math.max(0,100-sum),1)}</td><td>${custom?`<button class="x" data-del="${i}" aria-label="Delete ${esc(a.code)}">✕</button>`:''}</td></tr>`}).join('')+'</tbody>';
+ const ft='<tfoot><tr><td><b>Recovery %</b></td>'+EL.map(e=>`<td><input type="number" min="0" max="100" step="any" data-k="r:${e}" value="${S.rec[e]}" aria-label="${NM[e]} recovery %"></td>`).join('')+'<td class="num">100</td><td></td></tr></tfoot>';
+ $('libT').innerHTML=h+b+ft;
+}
+function renderMelt(){
+ $('mass').value=S.mass;
+ $('meltG').innerHTML=EL.map(e=>`<label title="${NM[e]}">${e} %<input type="number" min="0" step="any" data-k="m:${e}" value="${S.melt[e]??''}" placeholder="0"></label>`).join('');
+}
+function renderTgt(){
+ $('tgT').innerHTML='<thead><tr><th>Element</th><th class="num">Melt now %</th><th>Target %</th><th>Adjust with</th></tr></thead><tbody>'+EL.map(e=>{
+  const opts=S.alloys.filter(a=>n(a.c[e])>=10);
+  return `<tr><td><b>${e}</b> <span class="note">${NM[e]}</span></td><td class="num ini" id="ini${e}">${f(n(S.melt[e]),3)}</td><td><input type="number" min="0" step="any" data-k="t:${e}" value="${S.tgt[e]??''}" placeholder="—" aria-label="${NM[e]} target %"></td><td><select data-k="v:${e}" aria-label="Alloy for ${NM[e]}"><option value="">Not adjusted</option>${opts.map(a=>`<option value="${esc(a.id)}"${S.via[e]===a.id?' selected':''}>${esc(a.code)} (${f(n(a.c[e]),1)}% ${e})</option>`).join('')}</select></td></tr>`}).join('')+'</tbody>';
+}
+function renderMan(){
+ $('manT').innerHTML='<thead><tr><th>Ferro-alloy</th><th>Main content</th><th>Mass to add (kg)</th></tr></thead><tbody>'+S.alloys.map(a=>{
+  const main=EL.filter(e=>n(a.c[e])>=10).map(e=>`${f(n(a.c[e]),1)}% ${e}`).join(', ')||'—';
+  return `<tr><td><b>${esc(a.code)}</b></td><td class="note">${main}</td><td><input type="number" min="0" step="any" data-k="w:${esc(a.id)}" value="${S.man[a.id]??''}" placeholder="0" aria-label="${esc(a.code)} mass kg"></td></tr>`}).join('')+'</tbody>';
+}
+function setMode(m){S.mode=m;$('tFind').setAttribute('aria-selected',m==='find');$('tChk').setAttribute('aria-selected',m==='chk');$('pFind').hidden=m!=='find';$('pChk').hidden=m!=='chk';$('rAdd').nextElementSibling.textContent=m==='find'?'ferro-alloy to add':'ferro-alloy you entered';}
+
+function gauss(A,b){const N=b.length,M=A.map((r,i)=>[...r,b[i]]);
+ for(let c=0;c<N;c++){let p=c;for(let r=c+1;r<N;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;if(Math.abs(M[p][c])<1e-12)return null;[M[c],M[p]]=[M[p],M[c]];
+  for(let r=0;r<N;r++)if(r!==c){const k=M[r][c]/M[c][c];for(let j=c;j<=N;j++)M[r][j]-=k*M[c][j]}}
+ return M.map((r,i)=>r[N]/r[i])}
+function forward(x){const M0=n(S.mass),m={},con={};for(const e of EL)m[e]=M0*n(S.melt[e])/100;let M=M0;
+ for(const a of S.alloys){const k=n(x[a.id]);if(k<=0)continue;M+=k*yfrac(a);con[a.id]={};for(const e of EL){const v=k*n(a.c[e])/100*n(S.rec[e])/100;m[e]+=v;con[a.id][e]=v}}
+ const p={};for(const e of EL)p[e]=M>0?m[e]/M*100:0;return{M,m,p,con}}
+function solve(){const warn=[],rows=[],used={};
+ for(const e of EL){if(!hasT(e)||!S.via[e])continue;const a=byId(S.via[e]);if(!a)continue;
+  if(used[a.id]){warn.push(`${a.code} is already adjusting ${used[a.id]}, so it can't also set ${e}. Pick another alloy for ${e}.`);continue}used[a.id]=e;rows.push({e,a,t:n(S.tgt[e])})}
+ let act=rows.slice(),x={};
+ while(act.length){const A=act.map(r=>act.map(c=>(n(c.a.c[r.e])*n(S.rec[r.e])/100-r.t*yfrac(c.a))/100));
+  const b=act.map(r=>(r.t-n(S.melt[r.e]))/100*n(S.mass));const sol=gauss(A,b);
+  if(!sol){warn.push('These targets cannot be reached together with the chosen alloys. Try a different alloy for one of the elements.');break}
+  let w=-1,wv=-1e-9;sol.forEach((v,i)=>{if(v<wv){wv=v;w=i}});
+  if(w<0){act.forEach((r,i)=>x[r.a.id]=sol[i]);break}
+  const r=act[w];warn.push(`<b>${r.e}</b> cannot be lowered by adding ${esc(r.a.code)}: the melt (with the other additions) is already at or above ${f(r.t,3)}%. Dilute with low-alloy scrap or pure iron if it must come down.`);act.splice(w,1)}
+ for(const e of EL)if(hasT(e)&&!S.via[e]&&n(S.melt[e])<n(S.tgt[e])-1e-9&&!rows.some(r=>r.e===e))warn.push(`<b>${e}</b> has a target but no alloy is chosen to adjust it.`);
+ return{x,warn}}
+
+function draw(list,M){const s=$('cru'),W=s.clientWidth,H=s.clientHeight;if(!W)return;
+ const cx=W/2,cw=Math.min(W*0.62,260),top=H*0.42,bot=H-14,lvl=top+18;
+ let lumps='';const maxk=Math.max(1,...list.map(l=>l.k));
+ list.forEach((l,i)=>{const r=6+12*Math.sqrt(l.k/maxk),xx=cx-cw/2+cw*(i+1)/(list.length+1),yy=18+((i*37)%(Math.max(20,top-60)));
+  lumps+=`<g><path d="M${xx} ${yy+r+4} L${xx} ${lvl-6}" stroke="${l.col}" stroke-width="1.5" stroke-dasharray="3 4" opacity=".55"/><polygon points="${xx-r},${yy} ${xx-r*0.3},${yy-r} ${xx+r*0.8},${yy-r*0.6} ${xx+r},${yy+r*0.4} ${xx},${yy+r}" fill="${l.col}" stroke="rgba(0,0,0,.25)"/></g>`});
+ s.innerHTML=`<defs><linearGradient id="gm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd166"/><stop offset=".35" stop-color="#f97316"/><stop offset="1" stop-color="#9a3412"/></linearGradient><linearGradient id="gw" x1="0" x2="1"><stop offset="0" stop-color="#6b5e57"/><stop offset=".5" stop-color="#a39389"/><stop offset="1" stop-color="#5a4e48"/></linearGradient></defs>
+ <ellipse cx="${cx}" cy="${bot+4}" rx="${cw*0.55}" ry="8" fill="rgba(0,0,0,.18)"/>
+ <path d="M${cx-cw/2-12} ${top} L${cx+cw/2+12} ${top} L${cx+cw/2-14} ${bot} L${cx-cw/2+14} ${bot} Z" fill="url(#gw)"/>
+ <path d="M${cx-cw/2} ${lvl} L${cx+cw/2} ${lvl} L${cx+cw/2-22} ${bot-10} L${cx-cw/2+22} ${bot-10} Z" fill="url(#gm)"/>
+ <ellipse cx="${cx}" cy="${lvl}" rx="${cw/2}" ry="7" fill="#ffe08a" opacity=".9"/>
+ <path d="M${cx-cw/2-12} ${top} L${cx+cw/2+12} ${top}" stroke="#cbbdb3" stroke-width="3"/>${lumps}`}
+
+let last=null;
+function compute(){
+ const M0=n(S.mass);let x={},warn=[];
+ if(S.mode==='find')({x,warn}=solve());else{for(const a of S.alloys)x[a.id]=n(S.man[a.id])}
+ const R=forward(x),list=S.alloys.map(a=>({a,k:n(x[a.id])})).filter(l=>l.k>0.0005).map((l,i)=>({...l,col:COL[i%COL.length]}));
+ const tot=list.reduce((s,l)=>s+l.k,0);
+ $('rAdd').textContent=f(tot,2)+' kg';$('rFin').textContent=f(R.M,1)+' kg';
+ $('warn').innerHTML=warn.map(w=>`<p>${w}</p>`).join('')+(M0<=0?'<p>Enter the melt mass in step 2.</p>':'');
+ const mx=Math.max(...list.map(l=>l.k),1);
+ $('adds').innerHTML=list.length?list.map(l=>`<div class="ad"><i style="background:${l.col}"></i><span><b>${esc(l.a.code)}</b> <span class="note">${M0>0?f(l.k/M0*100,2)+'% of melt':''}</span></span><span class="num"><b>${f(l.k,2)} kg</b></span><div class="tr"><span style="width:${l.k/mx*100}%;background:${l.col}"></span></div></div>`).join(''):'<p class="note">No additions needed yet. Set a target above the melt analysis, or type masses in “Check my own additions”.</p>';
+ const shown=EL.filter(e=>n(S.melt[e])>0||hasT(e)||R.p[e]>0.0005);
+ $('compT').innerHTML='<thead><tr><th>Element</th><th class="num">Now %</th><th class="num">Target %</th><th class="num">Final %</th><th>Status</th></tr></thead><tbody>'+shown.map(e=>{
+  let st='<span class="note">—</span>';if(hasT(e)){const t=n(S.tgt[e]),d=R.p[e]-t,tol=Math.max(0.005,t*0.02);st=Math.abs(d)<=tol?'<span class="chip ok">On target</span>':d>0?'<span class="chip hi2">Above</span>':'<span class="chip lo">Below</span>'}
+  return `<tr><td><b>${e}</b></td><td class="num">${f(n(S.melt[e]),3)}</td><td class="num">${hasT(e)?f(n(S.tgt[e]),3):'—'}</td><td class="num"><b>${f(R.p[e],3)}</b></td><td>${st}</td></tr>`}).join('')+
+  `<tr><td><b>Fe</b></td><td class="num">${f(100-EL.reduce((s,e)=>s+n(S.melt[e]),0),2)}</td><td class="num">bal.</td><td class="num"><b>${f(100-EL.reduce((s,e)=>s+R.p[e],0),2)}</b></td><td></td></tr></tbody>`;
+ $('balT').innerHTML='<thead><tr><th>Element</th><th class="num">In melt (kg)</th>'+list.map(l=>`<th class="num">From ${esc(l.a.code)} (kg)</th>`).join('')+'<th class="num">Total (kg)</th><th class="num">÷ final mass = %</th></tr></thead><tbody>'+shown.map(e=>
+  `<tr><td><b>${e}</b></td><td class="num">${f(M0*n(S.melt[e])/100,3)}</td>${list.map(l=>`<td class="num">${f(R.con[l.a.id][e],3)}</td>`).join('')}<td class="num"><b>${f(R.m[e],3)}</b></td><td class="num">${f(R.p[e],3)}</td></tr>`).join('')+'</tbody>';
+ $('balN').textContent=`Final melt mass = ${f(M0,1)} kg + recovered part of the additions (${list.map(l=>`${f(l.k,2)} × ${f(yfrac(l.a),3)}`).join(' + ')||'0'}) = ${f(R.M,2)} kg. Recovered kg = mass added × alloy % × recovery %.`;
+ last={list,R,tot,M0};requestAnimationFrame(()=>draw(list,R.M));save();
+}
+const ro=new ResizeObserver(()=>last&&draw(last.list,last.R.M));ro.observe($('cru'));
+
+document.addEventListener('input',ev=>{const k=ev.target.dataset&&ev.target.dataset.k;if(!k&&ev.target.id!=='mass')return;
+ const v=ev.target.value;if(ev.target.id==='mass'){S.mass=v===''?'':n(v)}
+ else{const p=k.split(':');
+  if(p[0]==='a'){const a=S.alloys[+p[1]];if(v==='')delete a.c[p[2]];else a.c[p[2]]=n(v);$('fe'+p[1]).textContent=f(Math.max(0,100-EL.reduce((s,e)=>s+n(a.c[e]),0)),1)}
+  else if(p[0]==='an')S.alloys[+p[1]].code=v||'Custom';
+  else if(p[0]==='r')S.rec[p[1]]=n(v);
+  else if(p[0]==='m'){if(v==='')delete S.melt[p[1]];else S.melt[p[1]]=n(v);const c=$('ini'+p[1]);if(c)c.textContent=f(n(v),3)}
+  else if(p[0]==='t'){S.tgt[p[1]]=v===''?'':n(v)}
+  else if(p[0]==='w')S.man[p.slice(1).join(':')]=v===''?'':n(v);
+  else return}
+ compute()});
+document.addEventListener('change',ev=>{const k=ev.target.dataset&&ev.target.dataset.k;if(!k)return;const p=k.split(':');
+ if(p[0]==='v'){S.via[p[1]]=ev.target.value;compute()}
+ else if(p[0]==='a'||p[0]==='an'){renderTgt();renderMan()}});
+$('libT').addEventListener('click',ev=>{const d=ev.target.dataset.del;if(d==null)return;const a=S.alloys[+d];S.alloys.splice(+d,1);for(const e in S.via)if(S.via[e]===a.id)S.via[e]='';delete S.man[a.id];renderLib();renderTgt();renderMan();compute()});
+$('addA').onclick=()=>{S.alloys.push({id:'u'+(S.seq++),code:'Custom alloy',name:'',c:{}});renderLib();renderMan();renderTgt();const ins=$('libT').querySelectorAll('input.nm');ins[ins.length-1].focus();ins[ins.length-1].select()};
+$('resetA').onclick=()=>{S.alloys=fresh();S.rec={...REC0};S.via=autoVia(S);S.via.C='carb';S.man={};renderLib();renderTgt();renderMan();compute()};
+$('meltP').innerHTML+=Object.entries(MELTS).map(([k,m])=>`<option value="${k}">${m.n}</option>`).join('');
+$('gradeP').innerHTML+=Object.entries(GR).map(([k,g])=>`<option value="${k}">${g.n}</option>`).join('');
+$('meltP').onchange=e=>{const m=MELTS[e.target.value];if(!m)return;S.melt={...m.c};renderMelt();renderTgt();compute();e.target.value=''};
+$('gradeP').onchange=e=>{const g=GR[e.target.value];if(!g)return;S.tgt={...g.c};const av=autoVia(S);for(const el in g.c)if(!S.via[el])S.via[el]=av[el]||'';if(g.c.C!=null&&!S.via.C)S.via.C='carb';renderTgt();compute();e.target.value=''};
+$('tFind').onclick=()=>{setMode('find');compute()};$('tChk').onclick=()=>{setMode('chk');compute()};
+$('copy').onclick=async()=>{if(!last)return;const{list,R,tot,M0}=last;
+ const t=['FERRO-ALLOY CHARGE SHEET',`Melt in furnace: ${f(M0,1)} kg`,'','Additions:',...(list.length?list.map(l=>`  ${l.a.code}: ${f(l.k,2)} kg`):['  none']),`  Total: ${f(tot,2)} kg`,'',`Final melt mass: ${f(R.M,1)} kg`,'','Final composition (%):',...EL.filter(e=>R.p[e]>0.0005||hasT(e)).map(e=>`  ${e}: ${f(R.p[e],3)}${hasT(e)?`  (target ${f(n(S.tgt[e]),3)})`:''}`)].join('\n');
+ try{await navigator.clipboard.writeText(t);$('copied').textContent='Copied.'}catch(e){$('copied').textContent='Copy was blocked by the browser.'}setTimeout(()=>$('copied').textContent='',2500)};
+$('cards').innerHTML=LIB.map(a=>{const main=EL.reduce((m,k)=>n(a.c[k])>n(a.c[m])?k:m,'C');
+ return `<div class="card"><h3>${esc(a.code)}<small>${f(a.c[main],a.c[main]%1?1:0)}% ${main}</small></h3><div class="cmp">${esc(a.name)} · ${EL.filter(e=>a.c[e]).map(e=>`${e} ${a.c[e]}`).join(', ')}, Fe bal.</div><p>${esc(a.use)}</p></div>`}).join('');
+renderLib();renderMelt();renderTgt();renderMan();setMode(S.mode||'find');compute();
+}
+</script>
+</body>
+</html>
